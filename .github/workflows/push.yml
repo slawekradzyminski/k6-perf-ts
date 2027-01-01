@@ -1,0 +1,45 @@
+name: k6
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    name: Type check and run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Set up k6
+        uses: grafana/setup-k6-action@v1
+      - name: Validate all k6 scripts without running them
+        uses: grafana/run-k6-action@v1
+        with:
+          path: src/*-test.ts
+          only-verify-scripts: true
+      - name: Run k6 test
+        uses: grafana/run-k6-action@v1
+        with:
+          path: src/get-200-status-test.ts
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose build
+      - name: Check that the image contains the script and its asset
+        run: docker compose run --rm k6 inspect src/post-file-test.ts

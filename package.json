@@ -1,0 +1,17 @@
+{
+  "name": "k6-perf-ts",
+  "version": "1.0.0",
+  "private": true,
+  "repository": "github:slawekradzyminski/k6-perf-ts",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/k6": "^2.4.1",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,5 @@
+services:
+  k6:
+    build: .
+    container_name: k6-runner
+    command: ["run", "src/get-200-status-test.ts"]
