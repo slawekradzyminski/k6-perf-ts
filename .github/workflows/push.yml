@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  k6:
-    name: Type check and run
+  checks:
+    name: Type check and Docker image
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -23,27 +23,34 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: docker compose build
+      - name: Check that the image can load the test
+        run: docker compose run --rm k6 inspect src/shopper-test.ts
+
+  localstack:
+    name: Run against awesome-localstack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WORKLOAD: smoke
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: slawekradzyminski/awesome-localstack
+          path: localstack
+      - name: Start the lightweight stack
+        working-directory: localstack
+        run: docker compose -f lightweight-docker-compose.yml up -d --wait --wait-timeout 300 --quiet-pull
       - name: Set up k6
         uses: grafana/setup-k6-action@v1
         with:
           browser: true
-      - name: Validate all k6 scripts without running them
-        uses: grafana/run-k6-action@v1
-        with:
-          path: src/*-test.ts
-          only-verify-scripts: true
       - name: Run k6 tests
         uses: grafana/run-k6-action@v1
         with:
-          path: |
-            src/get-200-status-test.ts
-            src/browser-pizza-test.ts
-
-  docker:
-    name: Docker image
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: docker compose build
-      - name: Check that the image contains the script and its asset
-        run: docker compose run --rm k6 inspect src/post-file-test.ts
+          path: src/*-test.ts
+      - name: Stack logs on failure
+        if: failure()
+        working-directory: localstack
+        run: docker compose -f lightweight-docker-compose.yml logs --no-color --tail=200

@@ -1,66 +1,71 @@
-# k6 performance tests in TypeScript
+# k6 performance tests for Awesome LocalStack
 
 [![k6](https://github.com/slawekradzyminski/k6-perf-ts/actions/workflows/push.yml/badge.svg?branch=main)](https://github.com/slawekradzyminski/k6-perf-ts/actions/workflows/push.yml)
 
-Example [k6](https://grafana.com/docs/k6/latest/) tests written in TypeScript. k6 runs `.ts` files directly (by default since v0.57), so there is no bundler and no build step.
+[k6](https://grafana.com/docs/k6/latest/) tests in TypeScript for the shop in [awesome-localstack](https://github.com/slawekradzyminski/awesome-localstack). k6 runs `.ts` files directly (by default since v0.57), so there is no bundler and no build step.
 
-## Running a test
-
-[Install k6](https://grafana.com/docs/k6/latest/set-up/install-k6/), then:
+## 1. Start the shop
 
 ```bash
-k6 run src/get-200-status-test.ts
+git clone https://github.com/slawekradzyminski/awesome-localstack.git
+cd awesome-localstack
+docker compose -f lightweight-docker-compose.yml up -d --wait
 ```
 
-For a quick, low-load check, override the options from the command line:
+The shop is now at <http://localhost:8081>. The tests register their own users, named `k6-…`. The lightweight profile keeps its data in memory, so recreating the stack removes them.
+
+## 2. Run the tests
+
+[Install k6](https://grafana.com/docs/k6/latest/set-up/install-k6/), then start with a quick check that runs every journey once:
 
 ```bash
-k6 run --vus 1 --iterations 2 src/get-200-status-test.ts
+k6 run -e WORKLOAD=smoke src/shopper-test.ts
 ```
 
-All scripts read the target from `BASE_URL`, so you can point them at your own environment:
+The full load profile takes about 4 minutes:
 
 ```bash
-k6 run -e BASE_URL=https://test.example.com src/get-200-status-test.ts
+k6 run src/shopper-test.ts
 ```
 
-Each script has a threshold on its checks, so k6 exits with an error when more than 5% of them fail.
-
-## Running with Docker
-
-Without installing k6, mount the repository into the official image:
+The browser test needs a Chromium-based browser:
 
 ```bash
-docker run --rm -v "$PWD":/app -w /app grafana/k6 run src/get-200-status-test.ts
+k6 run src/browser-shopper-test.ts
 ```
 
-Or build the image from this repository, which contains the scripts and assets, and run it with Docker Compose:
+Set `K6_BROWSER_HEADLESS=false` to watch it.
+
+### With Docker, without installing k6
 
 ```bash
-docker compose up --build
-```
-
-To run another script:
-
-```bash
-docker compose run --build --rm k6 run src/post-file-test.ts
-```
-
-## Browser test
-
-[`browser-pizza-test.ts`](src/browser-pizza-test.ts) drives a real Chromium browser, so k6 also reports [browser metrics](https://grafana.com/docs/k6/latest/using-k6-browser/metrics/) such as Web Vitals. With k6 and a Chromium-based browser installed:
-
-```bash
-k6 run src/browser-pizza-test.ts
-```
-
-Set `K6_BROWSER_HEADLESS=false` to watch it. Or use the official image that includes Chromium:
-
-```bash
+WORKLOAD=smoke docker compose run --build --rm k6
 docker compose run --rm browser
 ```
 
-That image starts Chromium without its sandbox, so use it only with sites you trust.
+The browser image starts Chromium without its sandbox, so use it only with sites you trust.
+
+## Scenarios
+
+| Script | What it does |
+| --- | --- |
+| [`shopper-test.ts`](src/shopper-test.ts) | Shoppers arrive at up to 1 per second: sign in, browse, add two products to the cart. Meanwhile, new users register |
+| [`browser-shopper-test.ts`](src/browser-shopper-test.ts) | One shopper signs in, adds a product and opens the cart in Chromium. k6 also reports [Web Vitals](https://grafana.com/docs/k6/latest/using-k6-browser/metrics/) |
+
+A run fails when any check fails. The load test also fails when the 95th percentile is above 2 s for all requests, or above 500 ms for adding to the cart.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `BASE_URL` | `http://localhost:8081` (Docker Compose: `http://host.docker.internal:8081`) | Address of the shop |
+| `WORKLOAD` | `load` | `smoke` runs every journey once |
+
+## Layout
+
+- `src/*-test.ts`: entry points with the workload and thresholds
+- `src/journeys`: what a user does
+- `src/api`: one function per request, with its checks
+
+Import local files with their full name, for example `'./config.ts'`, and use `import type` for types. k6 cannot import npm packages directly; only then do you need a [bundler](https://grafana.com/docs/k6/latest/using-k6/modules/#use-nodejs-modules).
 
 ## Type checking
 
@@ -71,39 +76,6 @@ npm ci
 npm run typecheck
 ```
 
-## Scripts
-
-| Script | What it does |
-| --- | --- |
-| [`get-200-status-test.ts`](src/get-200-status-test.ts) | GET a page and expect status 200 |
-| [`post-400-status-test.ts`](src/post-400-status-test.ts) | POST and expect status 400, with a random pause from the remote `k6-utils` library |
-| [`post-file-test.ts`](src/post-file-test.ts) | Upload a file from `assets` |
-| [`browser-pizza-test.ts`](src/browser-pizza-test.ts) | Open the page in Chromium, ask for a pizza and expect a recommendation |
-
-By default, all of them call [QuickPizza](https://quickpizza.grafana.com), Grafana's demo application for k6.
-
-## Writing your own tests
-
-- Generate a starting point with k6's own scaffolding, the official starting point for a new script:
-
-  ```bash
-  k6 new src/my-first-test.ts
-  ```
-
-  Add `--template protocol` or `--template browser` for a fuller example. Those two are written as plain JavaScript and need a few type fixes to pass the strict type check.
-
-- Put tests in `src` and end the file name with `-test.ts`; CI validates every file that matches.
-- Put static files in `assets` and open them with a path relative to the script, for example `open('../assets/test.png', 'b')`.
-- Import local modules with their full file name, for example `import { helper } from './helper.ts'`. k6 does not use Node.js module resolution.
-- Use `import type` for types.
-- k6 cannot import npm packages directly. Only if you need one do you need a [bundler](https://grafana.com/docs/k6/latest/using-k6/modules/#use-nodejs-modules).
-
-## Learn more
-
-- [TypeScript support in k6](https://grafana.com/docs/k6/latest/using-k6/javascript-typescript-compatibility-mode/)
-- [Modules](https://grafana.com/docs/k6/latest/using-k6/modules/)
-- [Organizing a k6 test suite](https://grafana.com/blog/2024/04/30/organizing-your-grafana-k6-performance-testing-suite-best-practices-to-get-started/)
-
 ## License
 
-[Apache 2.0](LICENSE). The example scripts are adapted from Grafana's archived [k6-template-typescript](https://github.com/grafana-cold-storage/k6-template-typescript).
+[Apache 2.0](LICENSE). The project started from Grafana's archived [k6-template-typescript](https://github.com/grafana-cold-storage/k6-template-typescript).
