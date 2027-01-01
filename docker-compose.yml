@@ -3,3 +3,12 @@ services:
     build: .
     container_name: k6-runner
     command: ["run", "src/get-200-status-test.ts"]
+
+  # Starts only when named: docker compose run --rm browser
+  browser:
+    image: grafana/k6:2.4.0-with-browser
+    profiles: ["browser"]
+    working_dir: /app
+    volumes:
+      - ./src:/app/src:ro
+    command: ["run", "src/browser-pizza-test.ts"]

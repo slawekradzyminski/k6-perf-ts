@@ -46,6 +46,22 @@ To run another script:
 docker compose run --build --rm k6 run src/post-file-test.ts
 ```
 
+## Browser test
+
+[`browser-pizza-test.ts`](src/browser-pizza-test.ts) drives a real Chromium browser, so k6 also reports [browser metrics](https://grafana.com/docs/k6/latest/using-k6-browser/metrics/) such as Web Vitals. With k6 and a Chromium-based browser installed:
+
+```bash
+k6 run src/browser-pizza-test.ts
+```
+
+Set `K6_BROWSER_HEADLESS=false` to watch it. Or use the official image that includes Chromium:
+
+```bash
+docker compose run --rm browser
+```
+
+That image starts Chromium without its sandbox, so use it only with sites you trust.
+
 ## Type checking
 
 k6 only strips the types, it does not check them. Node.js 24 is needed for the type check and for editor completion, not for running the tests:
@@ -62,6 +78,7 @@ npm run typecheck
 | [`get-200-status-test.ts`](src/get-200-status-test.ts) | GET a page and expect status 200 |
 | [`post-400-status-test.ts`](src/post-400-status-test.ts) | POST and expect status 400, with a random pause from the remote `k6-utils` library |
 | [`post-file-test.ts`](src/post-file-test.ts) | Upload a file from `assets` |
+| [`browser-pizza-test.ts`](src/browser-pizza-test.ts) | Open the page in Chromium, ask for a pizza and expect a recommendation |
 
 By default, all of them call [QuickPizza](https://quickpizza.grafana.com), Grafana's demo application for k6.
 

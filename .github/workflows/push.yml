@@ -25,15 +25,19 @@ jobs:
       - run: npm run typecheck
       - name: Set up k6
         uses: grafana/setup-k6-action@v1
+        with:
+          browser: true
       - name: Validate all k6 scripts without running them
         uses: grafana/run-k6-action@v1
         with:
           path: src/*-test.ts
           only-verify-scripts: true
-      - name: Run k6 test
+      - name: Run k6 tests
         uses: grafana/run-k6-action@v1
         with:
-          path: src/get-200-status-test.ts
+          path: |
+            src/get-200-status-test.ts
+            src/browser-pizza-test.ts
 
   docker:
     name: Docker image
